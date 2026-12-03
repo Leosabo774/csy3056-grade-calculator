@@ -1,18 +1,56 @@
 pipeline {
     agent any
 
+    environment {
+        IMAGE_NAME = "csy3056-grade-calculator"
+        IMAGE_TAG  = "1.0.${BUILD_NUMBER}"
+    }
+
     stages {
-        stage('Hello Jenkins') {
+        stage('1. Checkout & Git Info') {
             steps {
-                echo 'Hello from the CSY3056 AS1 Jenkins scaffold.'
-                echo 'This Jenkinsfile is only a starting point.'
-                echo 'You must adapt it to install dependencies, run pytest, and support your CI/CD evidence.'
+                checkout scm
+                bat 'python --version'
+                bat 'git log -1 --oneline'
             }
         }
 
-        stage('Check Workspace') {
+        stage('2. Install Dependencies') {
             steps {
-                bat 'dir'
+                bat 'python -m pip install --upgrade pip'
+                bat 'pip install -r requirements.txt'
+            }
+        }
+
+        stage('3. Static Code Analysis') {
+            steps {
+                bat 'flake8 src tests --max-line-length=100'
+            }
+        }
+
+        stage('4. Automated Testing') {
+            steps {
+                bat 'pytest -v --junitxml=reports/test-results.xml'
+            }
+            post {
+                always {
+                    junit 'reports/test-results.xml'
+                }
+            }
+        }
+
+        stage('5. Package Release Artifact') {
+            steps {
+                bat 'if not exist dist mkdir dist'
+                bat 'tar -czf dist/%IMAGE_NAME%-%IMAGE_TAG%.tar.gz src requirements.txt'
+                archiveArtifacts artifacts: 'dist/*.tar.gz', fingerprint: true
+            }
+        }
+
+        stage('6. Docker Build & Verify') {
+            steps {
+                bat 'docker build -t %IMAGE_NAME%:%IMAGE_TAG% .'
+                bat 'docker run --rm %IMAGE_NAME%:%IMAGE_TAG% python -m pytest'
             }
         }
     }
